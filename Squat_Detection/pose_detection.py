@@ -75,7 +75,7 @@ with PoseLandmarker.create_from_options(options) as landmarker:
                 )
 
         # Show webcam
-        cv2.imshow("AI Gym Posture Checker - Pose Detection", frame)
+        cv2.imshow("SmartForm - Pose Detection", frame)
 
         # Increase timestamp
         frame_timestamp_ms += 33

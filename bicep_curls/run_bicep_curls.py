@@ -1,20 +1,21 @@
 
 """
-Senior Design Project: AI Gym Form Checker
-Exercise: Bicep Curls
+smartForm - Smart Workout Form & Feedback
+Bicep Curl Detection Module
 
 Features:
-- MediaPipe pose detection
-- Right-arm elbow angle calculation
+- Real-time MediaPipe pose tracking
+- Elbow angle calculation
 - Automatic repetition counting
-- On-screen exercise feedback
-- Voice announcements using macOS text-to-speech
+- Visual exercise feedback
+- Voice announcements (Mac and Raspberry Pi)
 - CSV logging
 
 Press ESC to exit.
 """
 
 import csv
+import sys
 import time
 import subprocess
 from pathlib import Path
@@ -29,13 +30,11 @@ from bicep_curls import BicepCurlAnalyzer, joint_angle
 # 1. FILE PATHS
 # --------------------------------------------------
 
-# The model is in the MAIN project directory.
 MODEL = (
     Path(__file__).resolve().parent.parent
     / "pose_landmarker_full.task"
 )
 
-# Save CSV results in the bicep_curls directory.
 LOG = (
     Path(__file__).resolve().parent
     / "bicep_curl_results.csv"
@@ -43,7 +42,7 @@ LOG = (
 
 if not MODEL.exists() or MODEL.stat().st_size == 0:
     raise FileNotFoundError(
-        f"MediaPipe model is missing or empty: {MODEL}"
+        f"MediaPipe model missing or empty: {MODEL}"
     )
 
 
@@ -59,10 +58,8 @@ VOICE_COOLDOWN = 1.5
 
 
 def speak(message):
-    """
-    Speak using the built-in macOS 'say' command.
-    Prevent overlapping speech and excessive announcements.
-    """
+    """Provide voice feedback on macOS or Raspberry Pi."""
+
     global last_spoken_time, voice_process
 
     current_time = time.monotonic()
@@ -70,26 +67,27 @@ def speak(message):
     if current_time - last_spoken_time < VOICE_COOLDOWN:
         return
 
-    # Do not overlap announcements.
+    # Prevent overlapping announcements
     if (
         voice_process is not None
         and voice_process.poll() is None
     ):
         return
 
-    command = (
-    ["say", message]
-    if sys.platform == "darwin"
-    else ["espeak-ng", message]
-)
+    if sys.platform == "darwin":
+        command = ["say", message]
+    else:
+        command = ["espeak-ng", message]
 
-voice_process = subprocess.Popen(
-    command,
-    stdout=subprocess.DEVNULL,
-    stderr=subprocess.DEVNULL
-)
-
-last_spoken_time = current_time
+    try:
+        voice_process = subprocess.Popen(
+            command,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL
+        )
+        last_spoken_time = current_time
+    except FileNotFoundError:
+        print(f"Audio unavailable: {command[0]} not installed")
 
 
 # --------------------------------------------------
@@ -111,7 +109,7 @@ options = PoseLandmarkerOptions(
 
 
 # --------------------------------------------------
-# 4. INITIALIZE BICEP CURL ANALYZER
+# 4. INITIALIZE CURL ANALYZER
 # --------------------------------------------------
 
 analyzer = BicepCurlAnalyzer()
@@ -124,32 +122,30 @@ last_timestamp = -1
 # 5. CAMERA SETUP
 # --------------------------------------------------
 
-# Uses the selected camera at index 0.
-import sys
-
 if sys.platform == "darwin":
     cap = cv2.VideoCapture(0, cv2.CAP_AVFOUNDATION)
 else:
     cap = cv2.VideoCapture(0, cv2.CAP_V4L2)
+
 if not cap.isOpened():
     raise RuntimeError(
-        "Could not open webcam. Check camera permissions."
+        "Could not open webcam. Check camera connection."
     )
 
 print("Camera opened successfully.")
-print("Bicep Curl Detection Started.")
-print("Voice feedback enabled.")
+print("smartForm Bicep Curl Detection Started.")
 print("Press ESC to exit.")
 
 
 # --------------------------------------------------
-# 6. START MEDIAPIPE DETECTION
+# 6. LIVE BICEP CURL DETECTION
 # --------------------------------------------------
 
 try:
-
-    with PoseLandmarker.create_from_options(options) as landmarker, \
-            LOG.open("w", newline="") as output:
+    with (
+        PoseLandmarker.create_from_options(options) as landmarker,
+        LOG.open("w", newline="") as output
+    ):
 
         writer = csv.writer(output)
 
@@ -165,20 +161,14 @@ try:
 
         while True:
 
-            # --------------------------------------
-            # READ CAMERA FRAME
-            # --------------------------------------
-
+            # Read webcam frame
             success, frame = cap.read()
 
             if not success:
                 print("Could not read camera frame.")
                 break
 
-            # --------------------------------------
-            # CONVERT BGR TO RGB
-            # --------------------------------------
-
+            # Convert BGR to RGB for MediaPipe
             rgb_frame = cv2.cvtColor(
                 frame,
                 cv2.COLOR_BGR2RGB
@@ -189,23 +179,15 @@ try:
                 data=rgb_frame
             )
 
-            # --------------------------------------
-            # GENERATE TIMESTAMP
-            # --------------------------------------
-
+            # Generate increasing timestamps
             timestamp_ms = max(
                 last_timestamp + 1,
-                int(
-                    (time.monotonic() - start_time) * 1000
-                )
+                int((time.monotonic() - start_time) * 1000)
             )
 
             last_timestamp = timestamp_ms
 
-            # --------------------------------------
-            # DETECT BODY LANDMARKS
-            # --------------------------------------
-
+            # Detect pose landmarks
             detection = landmarker.detect_for_video(
                 mp_image,
                 timestamp_ms
@@ -217,28 +199,28 @@ try:
 
                 landmarks = detection.pose_landmarks[0]
 
-                # Right-arm landmark indices
+                # Right arm landmarks
                 shoulder = landmarks[12]
                 elbow = landmarks[14]
                 wrist = landmarks[16]
 
-                # Check if the arm is visible.
-                if all(
+                # Verify landmark visibility
+                valid_landmarks = all(
                     getattr(point, "visibility", 1.0) > 0.5
                     for point in (shoulder, elbow, wrist)
-                ):
+                )
 
-                    # Calculate elbow angle.
+                if valid_landmarks:
+
+                    # Calculate elbow angle
                     angle = joint_angle(
                         shoulder,
                         elbow,
                         wrist
                     )
 
-                    # --------------------------------
-                    # DRAW ARM LANDMARKS
-                    # --------------------------------
-
+                    # Convert normalized coordinates
+                    # to pixel positions
                     height, width = frame.shape[:2]
 
                     shoulder_point = (
@@ -256,6 +238,7 @@ try:
                         int(wrist.y * height)
                     )
 
+                    # Draw arm connections
                     cv2.line(
                         frame,
                         shoulder_point,
@@ -272,12 +255,12 @@ try:
                         3
                     )
 
+                    # Draw shoulder, elbow and wrist
                     for point in (
                         shoulder_point,
                         elbow_point,
                         wrist_point
                     ):
-
                         cv2.circle(
                             frame,
                             point,
@@ -287,16 +270,12 @@ try:
                         )
 
             # --------------------------------------
-            # ANALYZE BICEP CURL
+            # ANALYZE REPETITIONS
             # --------------------------------------
 
             result = analyzer.update_angle(angle)
 
-            # --------------------------------------
-            # VOICE FEEDBACK
-            # --------------------------------------
-
-            # Speak only when a new repetition is counted.
+            # Voice announcement after completed rep
             if result.reps > last_rep_count:
 
                 last_rep_count = result.reps
@@ -306,31 +285,24 @@ try:
                 )
 
             # --------------------------------------
-            # DISPLAY REPETITION COUNT
+            # ON-SCREEN FEEDBACK
             # --------------------------------------
 
             cv2.putText(
                 frame,
-                f"BICEP CURLS | REPS: {result.reps}",
+                f"smartForm | BICEP CURLS | REPS: {result.reps}",
                 (20, 40),
                 cv2.FONT_HERSHEY_SIMPLEX,
-                0.8,
+                0.7,
                 (0, 255, 0),
                 2
             )
 
-            # --------------------------------------
-            # DISPLAY ELBOW ANGLE
-            # --------------------------------------
-
             if result.angle is not None:
-
                 angle_text = (
                     f"Elbow Angle: {result.angle:.1f} deg"
                 )
-
             else:
-
                 angle_text = "Elbow Angle: Unavailable"
 
             cv2.putText(
@@ -343,10 +315,6 @@ try:
                 2
             )
 
-            # --------------------------------------
-            # DISPLAY EXERCISE PHASE
-            # --------------------------------------
-
             cv2.putText(
                 frame,
                 f"Phase: {result.phase}",
@@ -357,20 +325,13 @@ try:
                 2
             )
 
-            # --------------------------------------
-            # DISPLAY FORM FEEDBACK
-            # --------------------------------------
-
             if result.angle is None:
-
                 feedback = "Position arm in camera"
 
             elif result.form_error == "upper_arm_swing":
-
                 feedback = "Keep upper arm steady"
 
             else:
-
                 feedback = "Tracking curl"
 
             cv2.putText(
@@ -384,7 +345,7 @@ try:
             )
 
             # --------------------------------------
-            # SAVE RESULTS TO CSV
+            # CSV LOGGING
             # --------------------------------------
 
             writer.writerow([
@@ -401,16 +362,13 @@ try:
                 result.angle is not None
             ])
 
-            # --------------------------------------
-            # DISPLAY CAMERA WINDOW
-            # --------------------------------------
-
+            # Display live video
             cv2.imshow(
-                "Senior Design - Bicep Curl Checker",
+                "smartForm - Bicep Curl Checker",
                 frame
             )
 
-            # Press ESC to exit.
+            # ESC to exit
             if cv2.waitKey(1) & 0xFF == 27:
                 break
 
@@ -419,7 +377,6 @@ finally:
     cap.release()
     cv2.destroyAllWindows()
 
-    # Stop an active voice announcement.
     if voice_process is not None:
         if voice_process.poll() is None:
             voice_process.terminate()

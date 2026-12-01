@@ -939,7 +939,7 @@ def main():
             )
 
             cv2.imshow(
-                "AI Gym Posture Checker - Real-Time Coaching",
+                "SmartForm - Real-Time Coaching",
                 frame
             )
 

@@ -1,7 +1,15 @@
-# AI-Gym-Form-Checker
+# SmartForm
+### Smart Workout Form and Feedback
 
 # Project Overview
-The AI Gym Posture Checker is a senior design project that uses computer vision to analyze exercise movements and provide real-time feedback. The goal is to help users improve their exercise form using a webcam.
+SmartForm is a Raspberry Pi 5-based exercise monitoring
+system that uses computer vision to track workout form,
+count repetitions, and provide real-time feedback.
+
+The system supports three exercises:
+- Squats
+- Standing Lunges
+- Bicep Curls
 
 # Technologies Used
 - Python

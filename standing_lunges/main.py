@@ -289,7 +289,7 @@ try:
             # Display Webcam
 
             cv2.imshow(
-                "AI Gym Form Checker - Standing Lunges",
+                "SmartForm - Standing Lunges",
                 frame
             )
 
