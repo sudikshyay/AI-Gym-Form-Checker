@@ -1,0 +1,65 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartForm</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app">
+    <header>
+      <h1>SmartForm</h1>
+      <p>Smart Workout Form and Feedback</p>
+    </header>
+
+    <section>
+      <h2>Choose Your Workout</h2>
+      <p>Select an exercise to begin tracking.</p>
+
+      <div class="exercise">
+        <div>
+          <h3>Squats</h3>
+          <p>Squat depth and repetition tracking</p>
+        </div>
+        <button onclick="startExercise('squats')">
+          Start
+        </button>
+      </div>
+
+      <div class="exercise">
+        <div>
+          <h3>Lunges</h3>
+          <p>Lower-body movement tracking</p>
+        </div>
+        <button onclick="startExercise('lunges')">
+          Start
+        </button>
+      </div>
+
+      <div class="exercise">
+        <div>
+          <h3>Bicep Curls</h3>
+          <p>Arm tracking and form feedback</p>
+        </div>
+        <button onclick="startExercise('bicep-curls')">
+          Start
+        </button>
+      </div>
+    </section>
+
+    <section class="session">
+      <h3>Session Status</h3>
+      <p id="status">Ready to start</p>
+      <button class="stop" onclick="stopExercise()">
+        Stop Session / Back to Menu
+      </button>
+    </section>
+
+    <footer>SmartForm | Senior Design Project</footer>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
