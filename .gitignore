@@ -225,3 +225,7 @@ squat_measurements_*.csv
 
 # macOS files
 .DS_Store
+
+# Generated SmartForm workout logs
+logs/
+*.csv
