@@ -1,8 +1,8 @@
-# AI Gym Form Checker — System Architecture
+# SmartForm — System Architecture
 
 ## Project Overview
 
-The AI Gym Form Checker is a computer-vision-based exercise monitoring system intended to analyze body movements, count exercise repetitions, and provide real-time feedback.
+The SmartForm is a computer-vision-based exercise monitoring system intended to analyze body movements, count exercise repetitions, and provide real-time feedback.
 
 The selected exercises are squats, lunges, and bicep curls.
 

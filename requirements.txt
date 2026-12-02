@@ -1,5 +1,5 @@
 
-# AI Gym Form Checker
+# SmartForm
 # Python dependencies
 
 mediapipe

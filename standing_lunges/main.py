@@ -5,6 +5,17 @@ import time
 
 from pathlib import Path
 
+
+import sys
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from smartform_camera import open_camera
+from smartform_audio import SmartFormAudio
+
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 
@@ -41,9 +52,12 @@ options = vision.PoseLandmarkerOptions(
 
 analyzer = StandingLungeAnalyzer()
 
+audio = SmartFormAudio()
+last_spoken_reps = 0
+
 # Open Webcam
 
-cap = cv2.VideoCapture(0)
+cap = open_camera()
 
 if not cap.isOpened():
     raise RuntimeError("Could not open webcam.")
@@ -51,9 +65,11 @@ if not cap.isOpened():
 # Create CSV File
 
 CSV_PATH = (
-    Path(__file__).resolve().parent
+    Path(__file__).resolve().parent.parent
+    / "logs"
     / "standing_lunge_results.csv"
 )
+CSV_PATH.parent.mkdir(parents=True, exist_ok=True)
 
 csv_file = None
 
@@ -211,6 +227,14 @@ try:
                 right_angle
             )
 
+
+            # Announce newly completed repetitions
+            if lunge_result.reps > last_spoken_reps:
+                last_spoken_reps = lunge_result.reps
+                audio.speak(
+                    f"Lunge {lunge_result.reps} completed"
+                )
+
             # Display Workout Information
 
             cv2.putText(
@@ -289,7 +313,7 @@ try:
             # Display Webcam
 
             cv2.imshow(
-                "AI Gym Form Checker - Standing Lunges",
+                "SmartForm - Standing Lunges",
                 frame
             )
 
@@ -299,6 +323,8 @@ try:
 
 
 finally:
+
+    audio.close()
 
     # Close CSV file
     if csv_file is not None:

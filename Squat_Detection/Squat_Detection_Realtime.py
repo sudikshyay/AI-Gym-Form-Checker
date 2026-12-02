@@ -12,6 +12,18 @@ from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 
 
+import sys
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from smartform_camera import open_camera as shared_open_camera
+from smartform_audio import SmartFormAudio
+
+
 # SETTING
 
 MODEL_PATH = "pose_landmarker_full.task"
@@ -595,36 +607,27 @@ class SquatPhaseDetector:
 # CAMERA SETUP
 
 def open_camera():
-    for index in [1, 0, 2, 3]:
-        print(f"Trying camera {index}...")
+    """Use SmartForm's share camera system."""
+    
+    return shared_open_camera()
+           
 
-        camera = cv2.VideoCapture(
-            index,
-            cv2.CAP_DSHOW
-        )
+class SharedSquatAudio:
+    """Adapter for SmartForm cross-platform speech."""
 
-        if not camera.isOpened():
-            camera.release()
-            continue
+    def __init__(self, enabled=True):
+        self.audio = SmartFormAudio(enabled=enabled)
 
-        camera.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-        camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+    def say(self, message, kind="general", valid_for=1.5):
+        self.audio.speak(message)
 
-        for attempt in range(8):
-            success, frame = camera.read()
+    def cancel_coaching(self):
+        # The basic shared speech module does not
+        # currently maintain a pending message queue.
+        pass
 
-            if success and frame is not None:
-                if frame.mean() >= 5:
-                    print(f"Using camera {index}")
-                    return camera
-
-        camera.release()
-
-    raise RuntimeError(
-        "Could not find a working webcam. "
-        "Check the USB connection and privacy cover."
-    )
-
+    def close(self):
+        self.audio.close()
 
 
 # MAIN PROGRAM
@@ -654,14 +657,32 @@ def main():
 
     try:
         camera = open_camera()
-        audio = AudioFeedback(AUDIO_ENABLED)
+        
+        if sys.platform == "win32":
+            audio = AudioFeedback(AUDIO_ENABLED)
+        else:
+            audio = SharedSquatAudio(AUDIO_ENABLED)
+
         squat = SquatPhaseDetector(audio)
 
-        filename = (
-            "squat_measurements_"
-            + datetime.now().strftime("%Y%m%d_%H%M%S")
-            + ".csv"
+        
+        # Save workout results in the shared logs folder
+        from pathlib import Path
+
+        logs_folder = (
+            Path(__file__).resolve().parent.parent / "logs"
         )
+        logs_folder.mkdir(parents=True, exist_ok=True)
+
+        filename = str(
+            logs_folder
+            / (
+                "squat_measurements_"
+                + datetime.now().strftime("%Y%m%d_%H%M%S")
+                + ".csv"
+            )
+        )
+
 
         csv_file = open(
             filename,
@@ -939,7 +960,7 @@ def main():
             )
 
             cv2.imshow(
-                "AI Gym Posture Checker - Real-Time Coaching",
+                "SmartForm - Real-Time Coaching",
                 frame
             )
 

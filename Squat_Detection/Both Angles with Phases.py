@@ -357,7 +357,7 @@ try:
         )
 
         cv2.imshow(
-            "AI Gym Posture Checker",
+            "SmartForm",
             frame
         )
 
