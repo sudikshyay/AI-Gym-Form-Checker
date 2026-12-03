@@ -1,4 +1,3 @@
-
 import cv2
 import mediapipe as mp
 import math
@@ -26,7 +25,7 @@ from smartform_audio import SmartFormAudio
 
 # SETTING
 
-MODEL_PATH = "pose_landmarker_full.task"
+MODEL_PATH = str(PROJECT_ROOT / "pose_landmarker_full.task")
 
 STANDING_ANGLE = 160
 BOTTOM_ANGLE = 95
@@ -279,6 +278,7 @@ class SquatPhaseDetector:
         self.movement_started = False
         self.reached_bottom = False
         self.started_ascending = False
+        self.valid_descent = False
 
         self.minimum_angle = 180
         self.standing_frames = 0
@@ -290,6 +290,8 @@ class SquatPhaseDetector:
         self.last_coaching_time = -100.0
 
         self.set_complete_announced = False
+        self.standing_hip_y = None
+        self.valid_descent = False
 
     def set_feedback(self, message):
         self.feedback = message
@@ -300,6 +302,7 @@ class SquatPhaseDetector:
         self.movement_started = False
         self.reached_bottom = False
         self.started_ascending = False
+        self.valid_descent = False
 
         self.minimum_angle = 180
         self.standing_frames = 0
@@ -311,8 +314,40 @@ class SquatPhaseDetector:
 
         self.audio.cancel_coaching()
 
-    def update(self, angle):
+    def update(self, angle, left=None, right=None, hip_y=None, leg_length=None):
         now = time.monotonic()
+
+        # A knee bend alone is not a squat. Require a small actual hip drop
+        # and bilateral knee flexion before admitting a repetition.
+        if any(v is None for v in (angle, left, right, hip_y, leg_length)) or leg_length <= 0:
+            self.previous_angle = None
+            self.previous_time = None
+            self.audio.cancel_coaching()
+            return self.phase
+
+        both_standing = min(left, right) >= STANDING_ANGLE
+        if both_standing and not self.movement_started:
+            self.standing_hip_y = hip_y
+        drop = (hip_y - self.standing_hip_y) / leg_length if self.standing_hip_y is not None else 0.0
+        if not self.valid_descent:
+            if max(left, right) < 155 and drop >= 0.045:
+                self.valid_descent = True
+            elif not both_standing:
+                self.phase = "STANDING / WAITING"
+                self.previous_angle = None
+                self.previous_time = None
+                self.smoothed_speed = 0.0
+                self.audio.cancel_coaching()
+                return self.phase
+        # Reject a clear one-leg lift, without imposing close symmetry.
+        if not self.valid_descent and max(left, right) >= 165 and min(left, right) < 135:
+            self.reset_rep()
+            self.previous_angle = None
+            self.previous_time = None
+            self.smoothed_speed = 0.0
+            self.phase = "STANDING / WAITING"
+            return self.phase
+
 
         # WAIT FOR INITIAL STANDING POSITION
 
@@ -411,7 +446,7 @@ class SquatPhaseDetector:
         if angle >= STANDING_ANGLE:
             self.phase = "STANDING"
 
-        elif angle <= BOTTOM_ANGLE:
+        elif angle <= BOTTOM_ANGLE and self.valid_descent:
             self.phase = "BOTTOM"
 
         elif self.smoothed_speed < -8:
@@ -438,7 +473,7 @@ class SquatPhaseDetector:
      
         # FULL DEPTH REACHED
 
-        if angle <= BOTTOM_ANGLE:
+        if angle <= BOTTOM_ANGLE and self.valid_descent:
 
             if not self.reached_bottom:
                 self.reached_bottom = True
@@ -534,7 +569,7 @@ class SquatPhaseDetector:
      
         # COUNT REP WHEN USER RETURNS TO STANDING
 
-        if angle >= STANDING_ANGLE and self.movement_started:
+        if both_standing and self.movement_started:
             self.standing_frames += 1
 
             if self.standing_frames >= STANDING_CONFIRM_FRAMES:
@@ -597,7 +632,7 @@ class SquatPhaseDetector:
 
                 self.reset_rep()
 
-        elif angle < STANDING_ANGLE:
+        elif not both_standing:
             self.standing_frames = 0
 
         return self.phase
@@ -609,6 +644,13 @@ class SquatPhaseDetector:
 def open_camera():
     """Use SmartForm's share camera system."""
     
+    if sys.platform == "win32":
+        for index in (1, 0, 2, 3):
+            try:
+                return shared_open_camera(camera_index=index)
+            except RuntimeError:
+                continue
+        raise RuntimeError("SmartForm could not open a webcam.")
     return shared_open_camera()
            
 
@@ -636,7 +678,7 @@ def main():
         raise FileNotFoundError(
             f"Missing model: {MODEL_PATH}. "
             "Put pose_landmarker_full.task "
-            "in the same working folder."
+            "in the repository root."
         )
 
     options = vision.PoseLandmarkerOptions(
@@ -760,6 +802,8 @@ def main():
                 "Torso Lean": None
             }
 
+            hip_y = None
+            leg_length = None
             if result.pose_landmarks:
                 points = result.pose_landmarks[0]
 
@@ -840,6 +884,13 @@ def main():
                     *torso_values
                 )
 
+                if all(is_visible(points[i]) for i in (23, 24, 25, 26, 27, 28)):
+                    hip_y = (points[23].y + points[24].y) * height / 2
+                    def segment(a, b):
+                        return math.hypot((points[a].x-points[b].x)*width,
+                                          (points[a].y-points[b].y)*height)
+                    leg_length = (segment(23,25)+segment(25,27)+segment(24,26)+segment(26,28))/2
+
                 # Draw left and right leg/torso connections
                 connections = [
                     (11, 23), (23, 25), (25, 27),
@@ -890,7 +941,10 @@ def main():
 
             # Update squat phase and feedback
             phase = squat.update(
-                measurements["Average Knee"]
+                measurements["Average Knee"],
+                measurements["Left Knee"],
+                measurements["Right Knee"],
+                hip_y, leg_length
             )
 
       
@@ -960,7 +1014,7 @@ def main():
             )
 
             cv2.imshow(
-                "SmartForm - Real-Time Coaching",
+                "smartForm - Real-Time Coaching",
                 frame
             )
 
